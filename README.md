@@ -69,3 +69,28 @@ A dash means the rule is not evaluated because an earlier one failed.
 | Rule order | Requests that break two rules: each neighbouring pair from C1 to C6, plus C1 with C5 | Only the earlier rule is reported because checking stops there. |
 | Invalid input | Null student, course, or semester; `-1` credits | Throw because the request itself is invalid. |
 | Lowest valid credits | `0` credits | Eligible because a student may have no current enrollments. |
+
+### Valid courses and students
+
+`Course` and `Student` throw `IllegalArgumentException` when they are created with values outside these ranges, so the eligibility rules only ever see valid data.
+
+| Field | Valid range | Reason |
+| --- | --- | --- |
+| `Course.credits` | 0 to 10 | 0 allows courses such as orientation. 10 is the most a single course may be worth. |
+| `Course.year` | 1 to 4 | The curriculum covers four years. |
+| `Student.year` | 1 to 7 | Four curriculum years plus time for students who finish late. 7 is the maximum study period. |
+
+| Group | Examples | Expected result and reason |
+| --- | --- | --- |
+| Course credit boundaries | `-1`, `0`, `10`, `11` | `0` and `10` are created. `-1` and `11` throw because they are outside 0 to 10. |
+| Course year boundaries | `0`, `1`, `4`, `5` | `1` and `4` are created. `0` and `5` throw because they are outside the four curriculum years. |
+| Student year boundaries | `0`, `1`, `7`, `8` | `1` and `7` are created. `0` and `8` throw because they are outside the study period. |
+
+### Regression test
+
+A teammate found two defects in the first version, where `Course` accepted any values:
+
+- A course worth `-1` credits made a student already at 31 credits eligible, because 31 + (−1) = 30 passed the credit limit.
+- A course for year `0` passed the year rule (C3) for every student.
+
+`CourseTest.rejectsNegativeCreditCourseThatBypassedCreditLimit` and `CourseTest.rejectsYearZeroCourse` reproduce them. They were written before the fix and failed against commit `cd9a613` with `Expected java.lang.IllegalArgumentException to be thrown, but nothing was thrown.` After the fix, they pass. The JUnit output from both runs is in [`docs/regression/`](docs/regression/).
