@@ -1,0 +1,15 @@
+Regression evidence: mvn test on commit cd9a613 (before the fix), 2026-12-07
+
+[ERROR] Tests run: 8, Failures: 4, Errors: 0, Skipped: 0, Time elapsed: 0.104 s <<< FAILURE! -- in edu.swe431.registration.CourseTest
+[ERROR] edu.swe431.registration.CourseTest.rejectsCreditsAboveTen -- Time elapsed: 0.030 s <<< FAILURE!
+[ERROR] edu.swe431.registration.CourseTest.rejectsYearAfterCurriculum -- Time elapsed: 0.001 s <<< FAILURE!
+[ERROR] edu.swe431.registration.CourseTest.rejectsNegativeCreditCourseThatBypassedCreditLimit -- Time elapsed: 0.001 s <<< FAILURE!
+[ERROR] edu.swe431.registration.CourseTest.rejectsYearZeroCourse -- Time elapsed: 0.001 s <<< FAILURE!
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in edu.swe431.registration.EligibilityCheckerTest
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.066 s -- in edu.swe431.registration.RegistrationInputValidatorTest
+[ERROR] Tests run: 4, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 0.005 s <<< FAILURE! -- in edu.swe431.registration.StudentTest
+[ERROR] edu.swe431.registration.StudentTest.rejectsYearsOutsideStudyPeriod(int)[1] -- Time elapsed: 0.003 s <<< FAILURE!
+[ERROR] edu.swe431.registration.StudentTest.rejectsYearsOutsideStudyPeriod(int)[2] -- Time elapsed: 0 s <<< FAILURE!
+[ERROR] Tests run: 78, Failures: 6, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+Failure message: org.opentest4j.AssertionFailedError: Expected java.lang.IllegalArgumentException to be thrown, but nothing was thrown.

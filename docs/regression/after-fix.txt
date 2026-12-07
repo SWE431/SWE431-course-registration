@@ -1,0 +1,8 @@
+Regression evidence: mvn test after the fix (Course and Student validation), 2026-12-07
+
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in edu.swe431.registration.CourseTest
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.140 s -- in edu.swe431.registration.EligibilityCheckerTest
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.050 s -- in edu.swe431.registration.RegistrationInputValidatorTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in edu.swe431.registration.StudentTest
+[INFO] Tests run: 78, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
