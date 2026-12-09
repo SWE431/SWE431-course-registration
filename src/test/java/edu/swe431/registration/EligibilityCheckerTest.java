@@ -25,7 +25,7 @@ class EligibilityCheckerTest {
     private final EligibilityChecker checker = new EligibilityChecker();
 
     private static Student secondYearWith(Map<String, Grade> completedCourses) {
-        return new Student(SOFTWARE, 2, completedCourses);
+        return new Student("230000001", SOFTWARE, 2, completedCourses);
     }
 
     private static EligibilityResult refused(Reason reason) {

@@ -2,6 +2,7 @@ package edu.swe431.registration;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
@@ -57,5 +58,16 @@ class CourseTest {
     @Test
     void rejectsYearAfterCurriculum() {
         assertThrows(IllegalArgumentException.class, () -> courseWith(5, 6));
+    }
+
+    // The code is checked with Member 1's validator, so a missing or lowercase code is rejected.
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"swe201"})
+    void rejectsMalformedCode(String code) {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new Course(code, 2, Semester.FALL, 6, Set.of()));
+        assertEquals("Course code must contain uppercase ASCII letters or digits"
+                + " with optional single periods or hyphens between groups.", exception.getMessage());
     }
 }
