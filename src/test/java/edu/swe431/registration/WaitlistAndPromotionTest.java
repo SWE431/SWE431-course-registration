@@ -1,5 +1,3 @@
-
-
 package edu.swe431.registration;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -58,14 +56,11 @@ class WaitlistAndPromotionTest {
     }
 
     @Test
-    void promotesFirstStudentInFifoOrder() {
+    void removingFirstStudentKeepsTheNextStudentAtTheHead() {
         waitlistService.addToWaitlist("CS101", "230000001");
         waitlistService.addToWaitlist("CS101", "230000002");
 
-        assertEquals(
-                Optional.of("230000001"),
-                waitlistService.promoteNext("CS101")
-        );
+        assertTrue(waitlistService.removeFromWaitlist("CS101", "230000001"));
 
         assertEquals(
                 Optional.of("230000002"),
@@ -76,7 +71,7 @@ class WaitlistAndPromotionTest {
     @Test
     void returnsEmptyWhenWaitlistIsEmpty() {
         assertEquals(Optional.empty(),
-                waitlistService.promoteNext("CS101"));
+                waitlistService.getNextStudent("CS101"));
     }
 
     @Test
@@ -129,5 +124,17 @@ class WaitlistAndPromotionTest {
     void rejectsBlankCourseCode() {
         assertThrows(IllegalArgumentException.class,
                 () -> waitlistService.addToWaitlist(" ", "230000001"));
+    }
+
+    @Test
+    void rejectsMalformedInputsWithoutChangingExistingQueue() {
+        waitlistService.addToWaitlist("MED150-C4", "230000001");
+        assertThrows(IllegalArgumentException.class,
+                () -> waitlistService.addToWaitlist(" MED150-C4 ", "230000002"));
+        assertThrows(IllegalArgumentException.class,
+                () -> waitlistService.addToWaitlist("MED150-C4", "23000000"));
+        assertThrows(IllegalArgumentException.class,
+                () -> waitlistService.getNextStudent("med150-c4"));
+        assertEquals(List.of("230000001"), waitlistService.getWaitlist("MED150-C4"));
     }
 }

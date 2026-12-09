@@ -1,8 +1,6 @@
-
 package edu.swe431.registration;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -43,21 +41,6 @@ public class WaitlistService {
         return Optional.of(queue.peekFirst());
     }
 
-    // Promote and remove the first student in FIFO order.
-    // Call this only when a seat is available and the student
-    // has passed the required enrollment eligibility checks.
-    public Optional<String> promoteNext(String courseCode) {
-        validateCourseCode(courseCode);
-
-        Deque<String> queue = waitlists.get(courseCode);
-
-        if (queue == null || queue.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(queue.removeFirst());
-    }
-
     // Remove a specific student from a course waitlist.
     public boolean removeFromWaitlist(String courseCode, String studentId) {
         validateInput(courseCode, studentId);
@@ -96,7 +79,7 @@ public class WaitlistService {
             return List.of();
         }
 
-        return List.copyOf(new ArrayList<>(queue));
+        return List.copyOf(queue);
     }
 
     // Get the number of waiting students.
@@ -110,19 +93,10 @@ public class WaitlistService {
 
     private void validateInput(String courseCode, String studentId) {
         validateCourseCode(courseCode);
-
-        if (studentId == null || studentId.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Student ID cannot be null or empty."
-            );
-        }
+        RegistrationInputValidator.validateStudentId(studentId);
     }
 
     private void validateCourseCode(String courseCode) {
-        if (courseCode == null || courseCode.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Course code cannot be null or empty."
-            );
-        }
+        RegistrationInputValidator.validateCourseCode(courseCode);
     }
 }
