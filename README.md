@@ -181,6 +181,72 @@ All 7 basis paths are feasible and covered.
 - **After the fix** (`>=`): the test passes. It stays in the final suite.
 - **To demonstrate:** change `>=` to `>` in `EnrollmentService.isFull`, run `mvn test` and see the regression test fail, then change it back and run again.
 
+## Member 4 · Course withdrawal
+
+`WithdrawalService` in `edu.swe431.registration` withdraws students from courses. It is created from the semester's enrollment service, `new WithdrawalService(enrollments)`, and keeps no state of its own. It releases seats with the package-private `EnrollmentService.releaseSeat`.
+
+`withdraw(String studentId, String courseCode)` returns a `WithdrawalService.Outcome`. A refusal is a normal result, not an exception.
+
+| Check | Result when it fails |
+| --- | --- |
+| The student ID is nine ASCII digits. | Throws `IllegalArgumentException` (Member 1's validator). |
+| The course code matches the course code syntax. | Throws `IllegalArgumentException` (Member 1's validator). |
+| The student holds a seat in the course. | `NOT_ENROLLED`. Nothing changes. |
+
+If every check passes, the student leaves the roster and the outcome is `WITHDRAWN`. Their credits drop at once, because `currentCredits` adds them up from the rosters. A null enrollment service throws `IllegalArgumentException`.
+
+### Withdrawal, enrollment and the waitlist
+
+- A student who is only waitlisted holds no seat, so they get `NOT_ENROLLED`, and their waitlist position is kept. Leaving the waitlist is `cancelWaitlistEntry` (Member 5).
+- Withdrawal never promotes anyone. Promotion needs the waitlisted student's current record to recheck eligibility, and the system stores only IDs. After a withdrawal, the caller fills the seat with `nextWaitlistedStudent` and `promoteNext`.
+- While students are waiting, a new request for the freed seat gets `WAITLISTED`, so nobody can jump the queue.
+- A student who withdrew may enroll again through the normal `enroll` checks.
+
+### Withdrawal decision table
+
+| | R1 | R2 | R3 | R4 |
+| --- | --- | --- | --- | --- |
+| V1 student ID valid | N | Y | Y | Y |
+| V2 course code valid | – | N | Y | Y |
+| S student holds a seat | – | – | N | Y |
+| **Result** | throws | throws | `NOT_ENROLLED` | `WITHDRAWN` |
+
+### Control-flow graph and basis paths for `withdraw`
+
+D1 and D2 are the input checks that `releaseSeat` runs first. D3 is whether a seat was released.
+
+```mermaid
+flowchart TD
+    S([Start]) --> D1{D1: student ID invalid?}
+    D1 -- yes --> N1[throw IllegalArgumentException] --> E([End])
+    D1 -- no --> D2{D2: course code invalid?}
+    D2 -- yes --> N2[throw IllegalArgumentException] --> E
+    D2 -- no --> D3{D3: seat released?}
+    D3 -- no --> N3[return NOT_ENROLLED] --> E
+    D3 -- yes --> N4[return WITHDRAWN] --> E
+```
+
+Cyclomatic complexity V(G) = 3 + 1 = **4**.
+
+| Path | Route | Feasible | Test |
+| --- | --- | --- | --- |
+| P1 | D1 yes | Yes | `invalidStudentId_throws` |
+| P2 | D1 no, D2 yes | Yes | `invalidCourseCode_throws` |
+| P3 | D1–D2 no, D3 no | Yes | `studentNotEnrolled_isRejectedAndNothingChanges` |
+| P4 | D1–D2 no, D3 yes | Yes | `enrolledStudentWithdraws_releasesSeatAndCredits` |
+
+### Withdrawal test design
+
+| Group | Examples | Expected result and reason |
+| --- | --- | --- |
+| Valid withdrawal | An enrolled student | `WITHDRAWN`. The count and the student's credits go down. |
+| Not enrolled | Another student's course; a course nobody has enrolled in; withdrawing twice | `NOT_ENROLLED`, because there is no seat to release. |
+| Waitlisted only | A student queued for a full course | `NOT_ENROLLED`. They stay at the head of the waitlist. |
+| Capacity boundary | Withdrawal from a course with 50 students | 49 remain. A newcomer is `WAITLISTED`; the waitlist head is promoted to 50. |
+| Credits | Withdrawal at 30 credits | Credits drop to 24, so a course refused with `CREDIT_LIMIT_EXCEEDED` is now accepted. |
+| Isolation and re-enrollment | Two enrollments; withdrawal then enroll again | Only the named course changes. Re-enrolling gives `ENROLLED`. |
+| Invalid input | Null, empty or malformed ID or code; null enrollment service | Throws, and no seat is released. |
+
 ## Member 5 · Waitlist and promotion
 
 An eligible student who requests a full course joins its FIFO waitlist once.
