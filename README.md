@@ -3,7 +3,7 @@ SWE431 group project — a Java course registration system with JUnit 5 tests fo
 
 ## Run the tests
 
-With JDK 17 and Maven installed, run `mvn test` from the repository root. Maven prints the summary in the terminal. Surefire writes detailed text and XML reports to `target/surefire-reports/`.
+With JDK 17 and Maven installed, run `mvn test` from the repository root. Maven prints the summary in the terminal. Surefire writes detailed text and XML reports to `target/surefire-reports/`. JaCoCo writes a coverage report: open `target/site/jacoco/index.html` in a browser.
 
 ## Member 1 · Faris
 
@@ -76,6 +76,8 @@ A dash means the rule is not evaluated because an earlier one failed.
 
 | Field | Valid range | Reason |
 | --- | --- | --- |
+| `Course.code` | Member 1's course code syntax | Checked with `RegistrationInputValidator.validateCourseCode`. |
+| `Student.id` | Nine ASCII digits | Checked with `RegistrationInputValidator.validateStudentId`. |
 | `Course.credits` | 0 to 10 | 0 allows courses such as orientation. 10 is the most a single course may be worth. |
 | `Course.year` | 1 to 4 | The curriculum covers four years. |
 | `Student.year` | 1 to 7 | Four curriculum years plus time for students who finish late. 7 is the maximum study period. |
@@ -85,6 +87,7 @@ A dash means the rule is not evaluated because an earlier one failed.
 | Course credit boundaries | `-1`, `0`, `10`, `11` | `0` and `10` are created. `-1` and `11` throw because they are outside 0 to 10. |
 | Course year boundaries | `0`, `1`, `4`, `5` | `1` and `4` are created. `0` and `5` throw because they are outside the four curriculum years. |
 | Student year boundaries | `0`, `1`, `7`, `8` | `1` and `7` are created. `0` and `8` throw because they are outside the study period. |
+| Malformed code or ID | `null`, `""`, `swe201`, `23000000` | Throw because Member 1's validator rejects them. |
 
 ### Regression test
 
@@ -94,3 +97,81 @@ A teammate found two defects in the first version, where `Course` accepted any v
 - A course for year `0` passed the year rule (C3) for every student.
 
 `CourseTest.rejectsNegativeCreditCourseThatBypassedCreditLimit` and `CourseTest.rejectsYearZeroCourse` reproduce them. They were written before the fix and failed against commit `cd9a613` with `Expected java.lang.IllegalArgumentException to be thrown, but nothing was thrown.` After the fix, they pass. The JUnit output from both runs is in [`docs/regression/`](docs/regression/).
+
+## Member 3 · Mahmoud
+
+`EnrollmentService` in `edu.swe431.registration` enrolls students for one semester, given when the service is created: `new EnrollmentService(Semester.FALL)`. It keeps every course's roster as a map from course code to the IDs of its enrolled students, so it can add up a student's current credits for Member 2's credit rule.
+
+`enroll(Student, Course)` returns an `EnrollmentResult(Outcome, Reason)`. A refusal is a normal result, not an exception. The checks run in this order and stop at the first failure.
+
+| Check | Outcome when it fails |
+| --- | --- |
+| The student is not already enrolled in the course. | `DUPLICATE_ENROLLMENT` |
+| `EligibilityChecker` finds the student eligible, using their current credits. | `NOT_ELIGIBLE`, with Member 2's `Reason` |
+| The course has fewer than 50 students. | `COURSE_FULL` |
+
+If every check passes, the student is added to the roster and the outcome is `ENROLLED`. Every course has 50 seats (`EnrollmentService.CAPACITY`). A null student or course throws `IllegalArgumentException`, and so does a null semester when the service is created.
+
+### Enrollment decision table
+
+Conditions: A = already enrolled, E = eligible, F = course full. A dash means the condition is not evaluated because an earlier one failed.
+
+| | R1 | R2 | R3 | R4 |
+| --- | --- | --- | --- | --- |
+| A already enrolled | Y | N | N | N |
+| E eligible | – | N | Y | Y |
+| F course full | – | – | Y | N |
+| **Outcome** | `DUPLICATE_ENROLLMENT` | `NOT_ELIGIBLE` | `COURSE_FULL` | `ENROLLED` |
+
+`CapacityAndDuplicateTest.decisionTable` covers each rule, and two more rows check the order: a duplicate in a full course, and an ineligible student in a full course.
+
+### Control-flow graph and basis paths for `enroll`
+
+Decisions: D1 `student == null`, D2 `course == null`, D3 already enrolled, D4 not eligible, D5 course full.
+
+```mermaid
+flowchart TD
+    S([Start]) --> D1{D1: student == null?}
+    D1 -- yes --> N1[throw IllegalArgumentException] --> E([End])
+    D1 -- no --> D2{D2: course == null?}
+    D2 -- yes --> N2[throw IllegalArgumentException] --> E
+    D2 -- no --> D3{D3: already enrolled?}
+    D3 -- yes --> N3[return DUPLICATE_ENROLLMENT] --> E
+    D3 -- no --> C[check eligibility] --> D4{D4: not eligible?}
+    D4 -- yes --> N4[return NOT_ELIGIBLE with reason] --> E
+    D4 -- no --> D5{D5: course full?}
+    D5 -- yes --> N5[return COURSE_FULL] --> E
+    D5 -- no --> N6[add to roster] --> N7[return ENROLLED] --> E
+```
+
+Cyclomatic complexity V(G) = number of decisions + 1 = 5 + 1 = **6**, so there are 6 independent basis paths. The loop that adds up current credits is in its own method, `currentCredits`, and is not counted here.
+
+| Path | Route | Feasible | Test |
+| --- | --- | --- | --- |
+| P1 | D1 yes | Yes | `nullStudent_throwsException` |
+| P2 | D1 no, D2 yes | Yes | `nullCourse_throwsException` |
+| P3 | D1–D2 no, D3 yes | Yes | `duplicateEnrollment_isRejected` |
+| P4 | D1–D3 no, D4 yes | Yes | `ineligibleStudent_isRejectedWithReason` |
+| P5 | D1–D4 no, D5 yes | Yes | `enrollIntoFullCourse_isRejected` |
+| P6 | D1–D5 no | Yes | `enrollInCourseWithSpace_succeeds` |
+
+All 6 basis paths are feasible and covered.
+
+### Capacity and duplicate test design
+
+| Group | Examples | Expected result and reason |
+| --- | --- | --- |
+| Valid enrollment | A new student in an empty course | `ENROLLED`. The count goes up by 1 and the student's credits by the course's credits. |
+| Capacity boundaries | 0, 49 and 50 students already enrolled | 0 and 49 give `ENROLLED`. 50 gives `COURSE_FULL` because the course is exactly full. The count never passes 50. |
+| Duplicate | The same student twice | `DUPLICATE_ENROLLMENT`. The count and the student's credits do not change. |
+| Not eligible | A student who already passed the course with AA | `NOT_ELIGIBLE` with `ALREADY_PASSED`, and no seat is taken. |
+| Credits from earlier enrollments | Five 6-credit courses, then a sixth | The sixth gives `NOT_ELIGIBLE` with `CREDIT_LIMIT_EXCEEDED`, because 30 + 6 is over the limit. |
+| Invalid input | Null student, course or semester | Throw because the request itself is invalid. |
+
+### Regression test
+
+- **Defect:** `isFull` was written as `getEnrolledCount(courseCode) > CAPACITY`, so a course with 50 students accepted a 51st.
+- **Test:** `regression_fullCourseMustNotAcceptExtraStudent` fills 50 seats, then expects the 51st student to get `COURSE_FULL` and the count to stay 50.
+- **With the defect:** the test fails, because the result is `ENROLLED` and the count is 51.
+- **After the fix** (`>=`): the test passes. It stays in the final suite.
+- **To demonstrate:** change `>=` to `>` in `EnrollmentService.isFull`, run `mvn test` and see the regression test fail, then change it back and run again.
