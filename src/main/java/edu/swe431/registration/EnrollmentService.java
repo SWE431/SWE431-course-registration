@@ -30,6 +30,8 @@ public final class EnrollmentService {
      * Enrolls a student, stopping at the first check that fails. Decisions (for the control-flow graph):
      * D1 null student, D2 null course, D3 duplicate, D4 ineligible, D5 full,
      * D6 another student is first in the waitlist.
+     * @throws IllegalArgumentException if an argument is null or its course definition conflicts
+     *         with the one already recorded for that code
      */
     public EnrollmentResult enroll(Student student, Course course) {
         if (student == null) {                                                   // D1
@@ -41,6 +43,7 @@ public final class EnrollmentService {
         if (isEnrolled(student.id(), course.code())) {                           // D3
             return EnrollmentResult.of(EnrollmentResult.Outcome.DUPLICATE_ENROLLMENT);
         }
+        requireConsistentCourse(course);
         EligibilityResult eligibility = eligibilityChecker.checkEligibility(
                 student, course, currentSemester, currentCredits(student.id()));
         if (!eligibility.eligible()) {                                           // D4
@@ -58,6 +61,13 @@ public final class EnrollmentService {
         rosters.computeIfAbsent(course.code(), code -> new LinkedHashSet<>()).add(student.id());
         waitlists.removeFromWaitlist(course.code(), student.id());
         return EnrollmentResult.of(EnrollmentResult.Outcome.ENROLLED);
+    }
+
+    private void requireConsistentCourse(Course course) {
+        Course registered = courses.get(course.code());
+        if (registered != null && !registered.equals(course)) {
+            throw new IllegalArgumentException("Conflicting definition for course " + course.code() + ".");
+        }
     }
 
     /** Read the queue head without changing the roster or waitlist. */

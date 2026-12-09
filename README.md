@@ -7,7 +7,7 @@ With JDK 17 and Maven installed, run `mvn test` from the repository root. Maven 
 
 ## Member 1 · Faris
 
-`RegistrationInputValidator` in `edu.swe431.registration` provides `validateStudentId(String)` and `validateCourseCode(String)`. Call both methods before changing registration state when adding the registration entry point.
+`RegistrationInputValidator` in `edu.swe431.registration` provides `validateStudentId(String)` and `validateCourseCode(String)`. The course and student records, withdrawal, and waitlist operations share these validators.
 
 - Student ID must be exactly nine ASCII digits. The first two digits are the last two digits of the university entry year. In the synthetic ID `230000000`, `23` represents 2023. The validator checks only the format and accepts any two-digit prefix.
 - The provisional course code syntax is `[A-Z0-9]+(?:[.-][A-Z0-9]+)*`. Each nonempty group contains uppercase ASCII letters, ASCII digits, or both. A single period or hyphen may separate groups. This check validates syntax only. Course existence is a separate catalog check.
@@ -113,6 +113,11 @@ A teammate found two defects in the first version, where `Course` accepted any v
 
 If every check passes, the student is added to the roster and the outcome is `ENROLLED`. Every course has 50 seats (`EnrollmentService.CAPACITY`). A null student or course throws `IllegalArgumentException`, and so does a null semester when the service is created.
 
+For non-duplicate requests, once a course code has been used for enrollment, its recorded
+definition is fixed for the service. Enrollment and promotion reject conflicting definitions
+before eligibility checks or any roster or waitlist change. Pass the same catalog course to
+both operations so the credit check and roster always use the same values.
+
 ### Enrollment decision table
 
 Conditions: A = already enrolled, E = eligible, F = course full, W = another student heads the waitlist. A dash means the condition is not evaluated because an earlier check decided the result.
@@ -160,7 +165,7 @@ Cyclomatic complexity V(G) = number of decisions + 1 = 6 + 1 = **7**, so there a
 | P6 | D1–D6 no | Yes | `enrollInCourseWithSpace_succeeds` |
 | P7 | D1–D5 no, D6 yes | Yes | `fullCourseQueuesOnceAndPromotesInOrderAfterASeatOpens` |
 
-All 7 basis paths are feasible and covered.
+All 7 basis paths for the decisions shown are feasible and covered. The separate course-definition guard is covered by `RegistrationWorkflowTest`.
 
 ### Capacity and duplicate test design
 
@@ -201,6 +206,10 @@ If every check passes, the student leaves the roster and the outcome is `WITHDRA
 - Withdrawal never promotes anyone. Promotion needs the waitlisted student's current record to recheck eligibility, and the system stores only IDs. After a withdrawal, the caller fills the seat with `nextWaitlistedStudent` and `promoteNext`.
 - While students are waiting, a new request for the freed seat gets `WAITLISTED`, so nobody can jump the queue.
 - A student who withdrew may enroll again through the normal `enroll` checks.
+
+`RegistrationWorkflowTest` covers the full sequence with a changed student credit load:
+withdraw, reject an ineligible queue head without skipping them, cancel that entry explicitly,
+and promote the next eligible student to restore capacity.
 
 ### Withdrawal decision table
 
