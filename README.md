@@ -108,26 +108,28 @@ A teammate found two defects in the first version, where `Course` accepted any v
 | --- | --- |
 | The student is not already enrolled in the course. | `DUPLICATE_ENROLLMENT` |
 | `EligibilityChecker` finds the student eligible, using their current credits. | `NOT_ELIGIBLE`, with Member 2's `Reason` |
-| The course has fewer than 50 students. | `COURSE_FULL` |
+| The course has fewer than 50 students. | `COURSE_FULL`; an eligible student is added to the waitlist. |
+| The waitlist is empty or the student is first. | `WAITLISTED`; the student joins or retains their position. |
 
 If every check passes, the student is added to the roster and the outcome is `ENROLLED`. Every course has 50 seats (`EnrollmentService.CAPACITY`). A null student or course throws `IllegalArgumentException`, and so does a null semester when the service is created.
 
 ### Enrollment decision table
 
-Conditions: A = already enrolled, E = eligible, F = course full. A dash means the condition is not evaluated because an earlier one failed.
+Conditions: A = already enrolled, E = eligible, F = course full, W = another student heads the waitlist. A dash means the condition is not evaluated because an earlier check decided the result.
 
-| | R1 | R2 | R3 | R4 |
-| --- | --- | --- | --- | --- |
-| A already enrolled | Y | N | N | N |
-| E eligible | – | N | Y | Y |
-| F course full | – | – | Y | N |
-| **Outcome** | `DUPLICATE_ENROLLMENT` | `NOT_ELIGIBLE` | `COURSE_FULL` | `ENROLLED` |
+| | R1 | R2 | R3 | R4 | R5 |
+| --- | --- | --- | --- | --- | --- |
+| A already enrolled | Y | N | N | N | N |
+| E eligible | – | N | Y | Y | Y |
+| F course full | – | – | Y | N | N |
+| W another student heads the waitlist | – | – | – | Y | N |
+| **Outcome** | `DUPLICATE_ENROLLMENT` | `NOT_ELIGIBLE` | `COURSE_FULL` | `WAITLISTED` | `ENROLLED` |
 
 `CapacityAndDuplicateTest.decisionTable` covers each rule, and two more rows check the order: a duplicate in a full course, and an ineligible student in a full course.
 
 ### Control-flow graph and basis paths for `enroll`
 
-Decisions: D1 `student == null`, D2 `course == null`, D3 already enrolled, D4 not eligible, D5 course full.
+Decisions: D1 `student == null`, D2 `course == null`, D3 already enrolled, D4 not eligible, D5 course full, D6 another student heads the waitlist.
 
 ```mermaid
 flowchart TD
@@ -140,11 +142,13 @@ flowchart TD
     D3 -- no --> C[check eligibility] --> D4{D4: not eligible?}
     D4 -- yes --> N4[return NOT_ELIGIBLE with reason] --> E
     D4 -- no --> D5{D5: course full?}
-    D5 -- yes --> N5[return COURSE_FULL] --> E
-    D5 -- no --> N6[add to roster] --> N7[return ENROLLED] --> E
+    D5 -- yes --> N5[queue and return COURSE_FULL] --> E
+    D5 -- no --> D6{D6: another student first?}
+    D6 -- yes --> N8[queue and return WAITLISTED] --> E
+    D6 -- no --> N6[add to roster and remove from queue] --> N7[return ENROLLED] --> E
 ```
 
-Cyclomatic complexity V(G) = number of decisions + 1 = 5 + 1 = **6**, so there are 6 independent basis paths. The loop that adds up current credits is in its own method, `currentCredits`, and is not counted here.
+Cyclomatic complexity V(G) = number of decisions + 1 = 6 + 1 = **7**, so there are 7 independent basis paths. The loop that adds up current credits is in its own method, `currentCredits`, and is not counted here.
 
 | Path | Route | Feasible | Test |
 | --- | --- | --- | --- |
@@ -153,9 +157,10 @@ Cyclomatic complexity V(G) = number of decisions + 1 = 5 + 1 = **6**, so there a
 | P3 | D1–D2 no, D3 yes | Yes | `duplicateEnrollment_isRejected` |
 | P4 | D1–D3 no, D4 yes | Yes | `ineligibleStudent_isRejectedWithReason` |
 | P5 | D1–D4 no, D5 yes | Yes | `enrollIntoFullCourse_isRejected` |
-| P6 | D1–D5 no | Yes | `enrollInCourseWithSpace_succeeds` |
+| P6 | D1–D6 no | Yes | `enrollInCourseWithSpace_succeeds` |
+| P7 | D1–D5 no, D6 yes | Yes | `fullCourseQueuesOnceAndPromotesInOrderAfterASeatOpens` |
 
-All 6 basis paths are feasible and covered.
+All 7 basis paths are feasible and covered.
 
 ### Capacity and duplicate test design
 
@@ -175,3 +180,17 @@ All 6 basis paths are feasible and covered.
 - **With the defect:** the test fails, because the result is `ENROLLED` and the count is 51.
 - **After the fix** (`>=`): the test passes. It stays in the final suite.
 - **To demonstrate:** change `>=` to `>` in `EnrollmentService.isFull`, run `mvn test` and see the regression test fail, then change it back and run again.
+
+## Member 5 · Waitlist and promotion
+
+An eligible student who requests a full course joins its FIFO waitlist once.
+Waitlisted courses do not count toward credits. When a seat opens, a new
+enrollment request cannot jump ahead of the queue.
+
+Use `nextWaitlistedStudent(courseCode)` to find the next student, then call
+`promoteNext(student, course)` with their current student record. It rechecks
+eligibility, duplicate enrollment and capacity; the student is removed from
+the waitlist only after enrollment succeeds. If the head is no longer eligible,
+the caller can resolve the issue or cancel that entry explicitly. Withdrawal
+policy remains separate; the package-private `releaseSeat` roster operation
+does not automatically promote anyone.

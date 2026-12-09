@@ -6,7 +6,8 @@ public record EnrollmentResult(Outcome outcome, Reason reason) {
         ENROLLED,
         DUPLICATE_ENROLLMENT,
         NOT_ELIGIBLE,
-        COURSE_FULL
+        COURSE_FULL,
+        WAITLISTED
     }
 
     public EnrollmentResult {
